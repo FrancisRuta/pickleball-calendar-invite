@@ -1,0 +1,77 @@
+# Docker Compose for Pickleball Sync
+#
+# Default usage starts ONLY the PostgreSQL database:
+#
+#     docker compose up -d          # database only (apps run locally — see README.md)
+#
+# The FastAPI backend (port 8000) and the Vite frontend (port 5173) are started
+# locally in development, against this database published on localhost:5432.
+#
+# Containerize the whole stack only if you know what you are doing; see the
+# commented-out `backend:` / `frontend:` stubs at the bottom of this file.
+
+name: pickleball-sync
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pickleball-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pickleball
+      POSTGRES_PASSWORD: pickleball
+      POSTGRES_DB: pickleball
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pickleball -d pickleball"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres_data:
+    name: pickleball-postgres-data
+
+# --- Optional: full-stack Docker (NOT wired up by default) --------------------
+# The plan is deliberate about this: the database runs in Docker Compose while
+# the backend and frontend run locally in development, so the stubs below stay
+# commented out and `docker compose up` never tries to build them.
+#
+# To containerize everything you would additionally need:
+#   * backend/Dockerfile   (python:3.12-slim, `pip install -e '.[dev]'`, uvicorn on 0.0.0.0:8000)
+#     with DATABASE_URL pointing at `postgres:5432` instead of `localhost:5432`
+#   * frontend/Dockerfile  (node:22-alpine build, served statically or via `vite preview`)
+#   * the frontend build needs VITE_API_BASE_URL to be reachable from the browser
+#
+#  backend:
+#    build:
+#      context: ./backend
+#      dockerfile: Dockerfile
+#    container_name: pickleball-backend
+#    restart: unless-stopped
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#    env_file:
+#      - ./backend/.env
+#    environment:
+#      DATABASE_URL: postgresql+asyncpg://pickleball:pickleball@postgres:5432/pickleball
+#    ports:
+#      - "8000:8000"
+#
+#  frontend:
+#    build:
+#      context: ./frontend
+#      dockerfile: Dockerfile
+#    container_name: pickleball-frontend
+#    restart: unless-stopped
+#    depends_on:
+#      - backend
+#    environment:
+#      VITE_API_BASE_URL: http://localhost:8000
+#    ports:
+#      - "5173:5173"

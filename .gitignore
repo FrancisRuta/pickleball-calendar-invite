@@ -1,0 +1,49 @@
+# --- Python ---------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- Node / Vite ----------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+.npm-cache/
+.cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Environment files (never commit real secrets) ------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- OS / editor junk -----------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# --- Team tooling / local state ------------------------------------------
+.agent-teams/
+
+# --- Local database artifacts --------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
