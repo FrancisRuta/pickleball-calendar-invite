@@ -5,7 +5,7 @@
 #     docker compose up -d          # database only (apps run locally — see README.md)
 #
 # The FastAPI backend (port 8000) and the Vite frontend (port 5173) are started
-# locally in development, against this database published on localhost:5432.
+# locally in development, against this database published on localhost:5433.
 #
 # Containerize the whole stack only if you know what you are doing; see the
 # commented-out `backend:` / `frontend:` stubs at the bottom of this file.
@@ -22,7 +22,7 @@ services:
       POSTGRES_PASSWORD: pickleball
       POSTGRES_DB: pickleball
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
