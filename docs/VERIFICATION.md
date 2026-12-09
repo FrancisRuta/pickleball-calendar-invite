@@ -25,7 +25,7 @@ Repository root: `/home/ffdruta/Projects/pickleball-calendar-invite`
 | # | Command (from the stated directory) | Result |
 | --- | --- | --- |
 | 1 | `cd backend && .venv/bin/pip install -e '.[dev]'` | **PASS** — wheel built, editable install of `pickleball-sync-backend 0.1.0`; `import app.main` resolves to `backend/app`. Build artifact (`*.egg-info`) removed afterwards. |
-| 2 | `cd backend && .venv/bin/python -m pytest -q` | **PASS** — `193 passed in 3.3 s` (run repeatedly, no failures, no warnings) |
+| 2 | `cd backend && .venv/bin/python -m pytest -q` | **PASS** — `197 passed in 3.1 s` (repeated 8× back to back with identical results) |
 | 3 | `cd frontend && npm install` | **PASS** — dependencies present; `npm audit` reports advisories in the vite 5.x dev toolchain only (dev-only, not shipped in the built bundle) |
 | 4 | `cd frontend && npx tsc --noEmit` | **PASS** — no TypeScript errors |
 | 5 | `cd frontend && npm run build` (`tsc -b && vite build`) | **PASS** — `dist/index.html` 0.40 kB, `dist/assets/index-*.css` 9.23 kB, `dist/assets/index-*.js` 177.00 kB (54.63 kB gzip), 40 modules |
@@ -37,9 +37,9 @@ The contract's `pytest` command (`cd backend && python3 -m venv .venv && .venv/b
 
 ---
 
-## 2. Backend test suite (193 tests)
+## 2. Backend test suite (197 tests)
 
-`cd backend && .venv/bin/python -m pytest -q` → **193 passed in 3.3 s**.
+`cd backend && .venv/bin/python -m pytest -q` → **197 passed in 3.1 s**.
 No Postgres, no network: every test runs on `sqlite+aiosqlite:///:memory:` with the
 `get_session` dependency overridden, and Gemini / the Google Calendar client are always
 faked (`httpx.ASGITransport` talks ASGI directly, so the app lifespan never opens a DB).
@@ -51,8 +51,8 @@ faked (`httpx.ASGITransport` talks ASGI directly, so the app lifespan never open
 | `tests/test_schemas.py` | 29 | §4.1/§4.2/§4.4 — `PlayerOut` alias display forms + sorting + tz coercion; `SessionCreate`/`SessionUpdate` naive → 422, inverted/zero-length → 422, status enum; `DraftSession` swaps inverted ranges and coerces naive timestamps (documented deviations); `ParseRequest` requires an aware reference |
 | `tests/test_auth.py` | 25 | §4.3/§4.5 — `/login` 307 w/ state + offline + calendar scope, 503 when unconfigured; `/callback` success cookie (`httponly`, `samesite=lax`, `max_age=604800`) + 307 to `FRONTEND_ORIGIN`, wrong email → 403, bad/missing/mismatched state → 400/422 (no token exchange), `error=access_denied` → 400, upstream failure → 502; `/me` always 200 (anonymous, wrong account, tampered, foreign secret, expired); logout 204 then unauthenticated; guard matrix 401/403/200; `pbsession` naming |
 | `tests/test_players.py` | 23 | §4.3 — list/sort, create 201 (email lowercased, tz default), duplicate email → 409 (case-insensitive), invalid email → 422, PATCH 200/409/404 (incl. malformed uuid), DELETE 204 + `ON DELETE CASCADE` verified in the DB, alias add/remove with case-insensitive global uniqueness (self-clash 409), blank alias 422, 404s |
-| `tests/test_parse.py` | 22 | §4.4/§5 — stubbed LLM payload expansion into `exact`/`suggested`/`unresolved`/`skipped`, `suggestions` ≤ 3, degraded warning passthrough, forced `degraded` when an LLM returns no drafts for non-empty text, defensive 200 on parser exception; real regex fallback (date + clock + venue + court + mentions, `MMM D` / `7:00 pm` / `@venue`, 2 h default duration, no date/time → no draft); `parse_schedule` unconfigured / 429 / HTTP 500 / empty-LLM degradation paths; one router+fallback end-to-end run |
-| `tests/test_sessions.py` | 29 | §4.2/§4.3/§5 — create persists + calendar sync (id stored, 201 shape, roster-resolved `attendees`, UTC instants passed to the client); 422 matrix (naive start/end incl. naive ISO strings, `end ≤ start`, inverted, empty title, bad attendee email) with no calendar call; calendar unconfigured → 503 and API failure → 502 both roll the row back; list newest first with `+08:00` offsets; PATCH patches the event, inverted-vs-stored-row → 422, `status:"cancelled"` deletes the event and clears the id, unsynced rows never call Calendar; DELETE soft-cancels (row kept, event deleted, id cleared), idempotent second DELETE, failure → 502 with rollback; cancelled sessions visible in the list; **a failed commit after a successful Calendar insert deletes the orphaned event (500 with a clear detail), and a failing cleanup is reported without masking the DB error** |
+| `tests/test_parse.py` | 24 | §4.4/§5 — stubbed LLM payload expansion into `exact`/`suggested`/`unresolved`/`skipped`, `suggestions` ≤ 3, degraded warning passthrough, forced `degraded` when an LLM returns no drafts for non-empty text, defensive 200 on parser exception; real regex fallback (date + clock + venue + court + mentions, `MMM D` / `7:00 pm` / `@venue`, 2 h default duration, no date/time → no draft); prose-introduced mention lists ("Who's in: lina, mark", "Who's in? lina + macky and juan"); `parse_schedule` unconfigured / 429 / HTTP 500 / empty-LLM degradation paths; one router+fallback end-to-end run |
+| `tests/test_sessions.py` | 31 | §4.2/§4.3/§5 — create persists + calendar sync (id stored, 201 shape, roster-resolved `attendees`, UTC instants passed to the client); 422 matrix (naive start/end incl. naive ISO strings, `end ≤ start`, inverted, empty title, bad attendee email) with no calendar call; calendar unconfigured → 503 and API failure → 502 both roll the row back; list newest first with `+08:00` offsets; PATCH patches the event, inverted-vs-stored-row → 422, `status:"cancelled"` deletes the event and clears the id, unsynced rows never call Calendar; DELETE soft-cancels (row kept, event deleted, id cleared), idempotent second DELETE, failure → 502 with rollback; cancelled sessions visible in the list; **a failed commit after a successful Calendar insert deletes the orphaned event (500 with a clear detail), and a failing cleanup is reported without masking the DB error** |
 | `tests/test_calendar_service.py` | 22 | §5 — `build_event_body` mapping (`summary`, `Venue — Court 3` location, `{"dateTime","timeZone": DEFAULT_TIMEZONE}`, attendees, description, dedupe, naive→app-tz); `create_event` / `update_event` / `delete_event` all send **`sendUpdates="all"`**; missing credentials → `IntegrationNotConfigured`; `HttpError` → `CalendarSyncError` with status; update without an event id errors instead of duplicating; delete tolerates 404/410 and is a no-op without an id; `sync_health` configured/unconfigured |
 | `tests/test_app.py` | 7 | §4/§4.5 — health, every advertised OpenAPI path under `/api/`, all 12 contract routes mounted (FastAPI 0.166 mounts routers lazily, so paths are read from `app.openapi()`), CORS allow-origin + credentials on GET and preflight, unknown path 404, OpenAPI builds |
 
@@ -161,9 +161,12 @@ application files belong to their owning tasks):
    into `422` (respectively coerce them), so the API contract holds — but the Pydantic
    models alone would accept a naive string. `DraftSession` likewise coerces naive strings
    only through the router's `_draft_time`.
-4. **Regex fallback mention extraction is line/list-oriented.** "Players: lin, macky, juan"
-   and one-name-per-line lists resolve; a prose lead-in such as "Who's in: lina, mark" is
-   kept as a note instead of attendees. Saving is never blocked — unknown mentions stay
+4. ~~Regex fallback mention extraction was line/list-oriented.~~ **Resolved by task t5**:
+   "Players: lin, macky, juan", one-name-per-line lists **and** prose introductions such as
+   "Who's in: lina, mark" / "Who's in? lina + macky and juan" now resolve into attendees
+   (`test_parse.py::test_fallback_reads_mentions_introduced_by_prose` and
+   `::test_fallback_reads_question_form_and_plus_and_separators`). Mentions the parser
+   cannot confidently attribute still stay as notes for manual review. Saving is never blocked — unknown mentions stay
    `unresolved`/`suggested` for manual resolution in the UI.
 5. **`HTTP_422_UNPROCESSABLE_ENTITY` is deprecated by the installed Starlette.** Response
    codes are unchanged (`422`), and the current test run is warning-free; a future Starlette
@@ -179,7 +182,7 @@ application files belong to their owning tasks):
 ```bash
 # backend
 cd backend
-.venv/bin/python -m pytest -q                    # 193 passed
+.venv/bin/python -m pytest -q                    # 197 passed
 
 # frontend
 cd ../frontend

@@ -247,7 +247,7 @@ cd backend
 .venv/bin/pytest -q          # pytest-asyncio, asyncio_mode = "auto", testpaths = ["tests"]
 ```
 
-That is **193 tests** covering alias resolution, player/alias CRUD (including the `409`
+That is **197 tests** covering alias resolution, player/alias CRUD (including the `409`
 paths), the auth guard (`401`/`403`), the parse endpoint with a stubbed LLM payload *and*
 the degraded fallback, session create/patch/delete (including the `cancelled` →
 calendar-delete path), the orphaned-event cleanup when a DB commit fails after a successful
@@ -304,7 +304,7 @@ pickleball-sync/                 # this repository
 │   │       ├── auth.py          # /api/auth/google/login, /google/callback, /me, /logout
 │   │       ├── players.py       # roster + aliases CRUD
 │   │       └── sessions.py      # parse, list, create, patch, cancel
-│   └── tests/                   # 193 pytest tests (in-memory SQLite, no network)
+│   └── tests/                   # 197 pytest tests (in-memory SQLite, no network)
 │       ├── conftest.py
 │       ├── test_alias_resolution.py
 │       ├── test_schemas.py
@@ -421,9 +421,10 @@ this) and the backend must allow credentials.
 Documented rather than hidden — the full list, with evidence, is in
 [`docs/VERIFICATION.md`](docs/VERIFICATION.md) §5:
 
-- The regex fallback extracts mentions from list-shaped lines ("Players: lin, macky") and
-  one-name-per-line input; a prose lead-in like "Who's in: lina, mark" stays a note and is
-  resolved manually in the draft card.
+- The regex fallback reads mentions from list-shaped lines ("Players: lin, macky"),
+  one-name-per-line input, and prose introductions ("Who's in: lina, mark" / "Who's in?
+  lina + macky and juan"); anything it cannot confidently attribute stays as a note for
+  manual resolution in the draft card.
 - Only `datetime` objects are rejected when naive at the Pydantic layer; naive ISO
   *strings* are caught by the routers (final answer is still `422`, or the app timezone for
   parse drafts).

@@ -21,6 +21,7 @@ which monkeypatches the environment and clears ``get_settings``' cache.
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from datetime import datetime, timedelta, timezone
@@ -71,6 +72,44 @@ COOKIE_NAME = "pbsession"
 
 #: Fixed reference instant for date-parsing tests: Tue 2024-11-05 10:00 +08:00.
 REFERENCE = datetime(2024, 11, 5, 10, 0, tzinfo=timezone(timedelta(hours=8)))
+
+
+# ---------------------------------------------------------------------------
+# Clock determinism for signed cookies
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _frozen_signing_clock():
+    """Pin ``itsdangerous``' signing clock for the whole session.
+
+    The sandbox host clock occasionally reports a time years in the future for a
+    brief moment. ``itsdangerous`` compares the signature timestamp with "now" in
+    both directions, so a cookie minted during such a jump is rejected as
+    ``SignatureExpired`` (negative age) by the very next request — the correct
+    application behaviour, but a non-deterministic test failure: it surfaced as a
+    random ``401 Not authenticated`` in roughly 1 run in 40.
+
+    Freezing the signer's clock makes the signature age exactly ``0`` for both
+    signing and verification, so the suite is deterministic. Nothing about the
+    application is bypassed: tampering, wrong-secret and expiry tests still fail
+    for their own reasons (the expiry test sets ``SESSION_MAX_AGE_SECONDS`` to a
+    negative value, and age ``0 > -1`` still counts as expired).
+    """
+
+    from itsdangerous.timed import TimestampSigner
+
+    frozen = int(time.time())
+    original = TimestampSigner.get_timestamp
+
+    def _get_timestamp(self) -> int:  # noqa: ANN001 - mirror the library signature
+        return frozen
+
+    TimestampSigner.get_timestamp = _get_timestamp  # type: ignore[method-assign]
+    try:
+        yield frozen
+    finally:
+        TimestampSigner.get_timestamp = original  # type: ignore[method-assign]
 
 
 # ---------------------------------------------------------------------------

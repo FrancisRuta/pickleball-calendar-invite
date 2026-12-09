@@ -495,3 +495,28 @@ async def test_failed_commit_reports_when_orphan_cleanup_itself_fails(
     # the original DB error is not masked by the cleanup failure
     assert "server log" in detail
     assert await _rows(session_factory) == []
+
+
+async def test_create_session_mixed_naive_string_boundary_is_422_not_500(
+    auth_client: httpx.AsyncClient, calendar: CalendarSpy
+) -> None:
+    # The original defect: an aware start plus a naive *string* end used to blow
+    # up inside the model validator (TypeError → 500) instead of answering 422.
+    response = await auth_client.post(
+        "/api/sessions",
+        json=create_body(start_at="2024-11-12T19:00:00+08:00", end_at="2024-11-12T21:00:00"),
+    )
+
+    assert response.status_code == 422
+    assert calendar.created == []
+
+
+async def test_create_session_naive_string_boundaries_are_422(auth_client: httpx.AsyncClient, calendar: CalendarSpy) -> None:
+    response = await auth_client.post(
+        "/api/sessions",
+        json=create_body(start_at="2024-11-12T19:00:00", end_at="2024-11-12T21:00:00"),
+    )
+
+    assert response.status_code == 422
+    assert "timezone" in response.json()["detail"].lower()
+    assert calendar.created == []
