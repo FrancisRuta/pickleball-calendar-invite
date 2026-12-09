@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../api/client";
 import { toApiError } from "../api/client";
-import type { Player, PlayerUpdate, Session, SessionUpdate } from "../api/types";
+import type {
+  Player,
+  PlayerUpdate,
+  Session,
+  SessionUpdate,
+} from "../api/types";
 import ChatImporter from "../components/ChatImporter";
 import DraftSessionCard from "../components/DraftSessionCard";
 import RosterManager from "../components/RosterManager";
@@ -45,7 +50,9 @@ export default function DashboardPage({
   const [degradedWarning, setDegradedWarning] = useState<string | null>(null);
 
   const [savingDraftId, setSavingDraftId] = useState<string | null>(null);
-  const [draftErrors, setDraftErrors] = useState<Record<string, string | null>>({});
+  const [draftErrors, setDraftErrors] = useState<Record<string, string | null>>(
+    {},
+  );
 
   const [rosterBusyKey, setRosterBusyKey] = useState<string | null>(null);
   const [rosterError, setRosterError] = useState<string | null>(null);
@@ -54,6 +61,9 @@ export default function DashboardPage({
   const [sessionError, setSessionError] = useState<string | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
+
+  const noticeTimerRef = useRef<number | null>(null);
+  const warningTimerRef = useRef<number | null>(null);
 
   const bootstrap = useCallback(async (): Promise<void> => {
     setLoadingPlayers(true);
@@ -78,6 +88,52 @@ export default function DashboardPage({
     void bootstrap();
   }, [bootstrap]);
 
+  useEffect(() => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+
+    if (!notice) {
+      return;
+    }
+
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice(null);
+      noticeTimerRef.current = null;
+    }, 5000); // 5 seconds
+
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+    };
+  }, [notice]);
+
+  useEffect(() => {
+    if (warningTimerRef.current !== null) {
+      window.clearTimeout(warningTimerRef.current);
+      warningTimerRef.current = null;
+    }
+
+    if (!degradedWarning) {
+      return;
+    }
+
+    warningTimerRef.current = window.setTimeout(() => {
+      setDegradedWarning(null);
+      warningTimerRef.current = null;
+    }, 15000); // 15 seconds
+
+    return () => {
+      if (warningTimerRef.current !== null) {
+        window.clearTimeout(warningTimerRef.current);
+        warningTimerRef.current = null;
+      }
+    };
+  }, [degradedWarning]);
+
   async function refreshPlayersQuietly(): Promise<void> {
     try {
       setPlayers(await api.listPlayers());
@@ -100,7 +156,9 @@ export default function DashboardPage({
 
   function updateDraft(draftId: string, patch: Partial<EditableDraft>): void {
     setDrafts((current) =>
-      current.map((draft) => (draft.id === draftId ? { ...draft, ...patch } : draft)),
+      current.map((draft) =>
+        draft.id === draftId ? { ...draft, ...patch } : draft,
+      ),
     );
   }
 
@@ -115,7 +173,9 @@ export default function DashboardPage({
           ? {
               ...draft,
               attendees: draft.attendees.map((attendee) =>
-                attendee.key === attendeeKey ? { ...attendee, ...patch } : attendee,
+                attendee.key === attendeeKey
+                  ? { ...attendee, ...patch }
+                  : attendee,
               ),
             }
           : draft,
@@ -147,7 +207,9 @@ export default function DashboardPage({
         );
       }
       if (nextDrafts.length === 0) {
-        setParseNotice("No sessions were detected in that text. Try adding a date and time.");
+        setParseNotice(
+          "No sessions were detected in that text. Try adding a date and time.",
+        );
       } else {
         setParseNotice(
           `Parsed ${nextDrafts.length} draft session${nextDrafts.length === 1 ? "" : "s"}.`,
@@ -169,7 +231,9 @@ export default function DashboardPage({
   ): Promise<void> {
     const player = players.find((candidate) => candidate.id === playerId);
     if (!player) {
-      updateAttendee(draftId, attendeeKey, { error: "That player is no longer in the roster." });
+      updateAttendee(draftId, attendeeKey, {
+        error: "That player is no longer in the roster.",
+      });
       return;
     }
 
@@ -237,14 +301,20 @@ export default function DashboardPage({
         draft.id === draftId
           ? {
               ...draft,
-              attendees: draft.attendees.filter((attendee) => attendee.key !== attendeeKey),
+              attendees: draft.attendees.filter(
+                (attendee) => attendee.key !== attendeeKey,
+              ),
             }
           : draft,
       ),
     );
   }
 
-  function handleAcceptSuggestion(draftId: string, attendeeKey: string, player: Player): void {
+  function handleAcceptSuggestion(
+    draftId: string,
+    attendeeKey: string,
+    player: Player,
+  ): void {
     updateAttendee(draftId, attendeeKey, {
       player,
       confirmed: true,
@@ -274,7 +344,11 @@ export default function DashboardPage({
 
       const aliasNotes: string[] = [];
       for (const attendee of draft.attendees) {
-        if (!attendee.saveAlias || attendee.player === null || attendee.skipped) {
+        if (
+          !attendee.saveAlias ||
+          attendee.player === null ||
+          attendee.skipped
+        ) {
           continue;
         }
         try {
@@ -289,15 +363,15 @@ export default function DashboardPage({
         }
       }
 
-      setDrafts((current) => current.filter((candidate) => candidate.id !== draftId));
+      setDrafts((current) =>
+        current.filter((candidate) => candidate.id !== draftId),
+      );
       setSessions((current) => [saved, ...current]);
       setNotice(
         `Saved "${saved.title}". The Google Calendar invite was created for ${saved.attendee_emails.length} attendee(s).`,
       );
       if (aliasNotes.length > 0) {
-        setNotice(
-          `Saved "${saved.title}", but ${aliasNotes.join("; ")}.`,
-        );
+        setNotice(`Saved "${saved.title}", but ${aliasNotes.join("; ")}.`);
       }
 
       await refreshPlayersQuietly();
@@ -310,7 +384,9 @@ export default function DashboardPage({
   }
 
   function handleDismissDraft(draftId: string): void {
-    setDrafts((current) => current.filter((candidate) => candidate.id !== draftId));
+    setDrafts((current) =>
+      current.filter((candidate) => candidate.id !== draftId),
+    );
     setDraftErrors((current) => {
       const next = { ...current };
       delete next[draftId];
@@ -343,7 +419,10 @@ export default function DashboardPage({
     }
   }
 
-  async function handleUpdatePlayer(playerId: string, patch: PlayerUpdate): Promise<boolean> {
+  async function handleUpdatePlayer(
+    playerId: string,
+    patch: PlayerUpdate,
+  ): Promise<boolean> {
     setRosterBusyKey(`update:${playerId}`);
     setRosterError(null);
     try {
@@ -366,7 +445,9 @@ export default function DashboardPage({
     setRosterError(null);
     try {
       await api.deletePlayer(playerId);
-      setPlayers((current) => current.filter((player) => player.id !== playerId));
+      setPlayers((current) =>
+        current.filter((player) => player.id !== playerId),
+      );
       setNotice("Player deleted.");
       await refreshSessionsQuietly();
       return true;
@@ -378,7 +459,10 @@ export default function DashboardPage({
     }
   }
 
-  async function handleAddAlias(playerId: string, alias: string): Promise<boolean> {
+  async function handleAddAlias(
+    playerId: string,
+    alias: string,
+  ): Promise<boolean> {
     setRosterBusyKey(`alias:${playerId}`);
     setRosterError(null);
     try {
@@ -396,7 +480,10 @@ export default function DashboardPage({
     }
   }
 
-  async function handleRemoveAlias(playerId: string, alias: string): Promise<boolean> {
+  async function handleRemoveAlias(
+    playerId: string,
+    alias: string,
+  ): Promise<boolean> {
     setRosterBusyKey(`alias:${playerId}`);
     setRosterError(null);
     try {
@@ -415,13 +502,18 @@ export default function DashboardPage({
   }
 
   /** (d) saved-session edit / cancel */
-  async function handleUpdateSession(sessionId: string, patch: SessionUpdate): Promise<boolean> {
+  async function handleUpdateSession(
+    sessionId: string,
+    patch: SessionUpdate,
+  ): Promise<boolean> {
     setSessionBusyId(sessionId);
     setSessionError(null);
     try {
       const updated = await api.updateSession(sessionId, patch);
       setSessions((current) =>
-        current.map((session) => (session.id === sessionId ? updated : session)),
+        current.map((session) =>
+          session.id === sessionId ? updated : session,
+        ),
       );
       setNotice(`Updated "${updated.title}" and patched the calendar event.`);
       return true;
@@ -439,7 +531,9 @@ export default function DashboardPage({
     try {
       const updated = await api.cancelSession(sessionId);
       setSessions((current) =>
-        current.map((session) => (session.id === sessionId ? updated : session)),
+        current.map((session) =>
+          session.id === sessionId ? updated : session,
+        ),
       );
       setNotice(`Cancelled "${updated.title}" and removed the calendar event.`);
       return true;
@@ -456,7 +550,9 @@ export default function DashboardPage({
       <header className="app-header">
         <div className="brand">
           <h1>Pickleball Sync</h1>
-          <p className="muted small">Chat → sessions → Google Calendar invites</p>
+          <p className="muted small">
+            Chat → sessions → Google Calendar invites
+          </p>
         </div>
         <div className="header-actions">
           <span className="muted small">{email ?? "signed in"}</span>
@@ -522,7 +618,11 @@ export default function DashboardPage({
 
       <main className="layout">
         <div className="column">
-          <ChatImporter onParse={(rawText) => void handleParse(rawText)} pending={parsing} error={parseError} />
+          <ChatImporter
+            onParse={(rawText) => void handleParse(rawText)}
+            pending={parsing}
+            error={parseError}
+          />
 
           {parseNotice !== null ? (
             <p className="muted small" role="status">
@@ -548,14 +648,36 @@ export default function DashboardPage({
                     handleAcceptSuggestion(draft.id, attendeeKey, player)
                   }
                   onLinkExisting={(attendeeKey, playerId, saveAlias) =>
-                    handleLinkExisting(draft.id, attendeeKey, playerId, saveAlias)
+                    handleLinkExisting(
+                      draft.id,
+                      attendeeKey,
+                      playerId,
+                      saveAlias,
+                    )
                   }
-                  onQuickAdd={(attendeeKey, displayName, playerEmail, saveAlias) =>
-                    handleQuickAdd(draft.id, attendeeKey, displayName, playerEmail, saveAlias)
+                  onQuickAdd={(
+                    attendeeKey,
+                    displayName,
+                    playerEmail,
+                    saveAlias,
+                  ) =>
+                    handleQuickAdd(
+                      draft.id,
+                      attendeeKey,
+                      displayName,
+                      playerEmail,
+                      saveAlias,
+                    )
                   }
-                  onSkip={(attendeeKey) => handleSkipAttendee(draft.id, attendeeKey)}
-                  onUnskip={(attendeeKey) => handleUnskipAttendee(draft.id, attendeeKey)}
-                  onRemoveAttendee={(attendeeKey) => handleRemoveAttendee(draft.id, attendeeKey)}
+                  onSkip={(attendeeKey) =>
+                    handleSkipAttendee(draft.id, attendeeKey)
+                  }
+                  onUnskip={(attendeeKey) =>
+                    handleUnskipAttendee(draft.id, attendeeKey)
+                  }
+                  onRemoveAttendee={(attendeeKey) =>
+                    handleRemoveAttendee(draft.id, attendeeKey)
+                  }
                   onSave={() => void handleSaveDraft(draft.id)}
                   onDismiss={() => handleDismissDraft(draft.id)}
                 />
